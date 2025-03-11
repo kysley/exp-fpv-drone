@@ -5,18 +5,19 @@ import { useGameStore } from "../store/gameStore";
 import { Quaternion, Vector3, Euler, MathUtils } from "three";
 import { DroneModel } from "./DroneModel";
 
-// Physics constants tuned for realistic drone flight
-const DRONE_MASS = 0.5; // Typical FPV drone mass in kg
-const MAX_THRUST = 1; // Maximum thrust force in Newtons
+const DRONE_MASS = 2;
+const MAX_THRUST = 1;
+
 const TORQUE_MULTIPLIER = {
 	pitch: 0.003, // Pitch torque multiplier
 	roll: 0.003, // Roll torque multiplier
 	yaw: 0.002, // Yaw torque multiplier
 };
-const DRAG_COEFFICIENT = 0.01; // Air resistance coefficient
+
+const DRAG_COEFFICIENT = 0.002; // Air resistance coefficient
 const ANGULAR_DAMPING = {
 	acro: 0.5, // Lower damping in acro mode
-	angle: 1.0, // Higher damping in angle mode
+	angle: 0.5, // Higher damping in angle mode
 };
 
 // PID Controller constants for angle mode
@@ -119,10 +120,9 @@ export function Player() {
 			// Safely get axis values with fallbacks to prevent NaN
 			const getAxisValue = (index: number): number => {
 				if (
-					gamepad &&
-					gamepad.axes &&
+					gamepad?.axes &&
 					typeof gamepad.axes[index] === "number" &&
-					!isNaN(gamepad.axes[index])
+					!Number.isNaN(gamepad.axes[index])
 				) {
 					return gamepad.axes[index];
 				}
@@ -139,12 +139,12 @@ export function Player() {
 
 			// Map analog inputs to control values
 			controlInputs.yaw = leftX; // Left stick X: left/right = yaw left/right
-			controlInputs.throttleChange = -leftY * 0.01; // Left stick Y: up/down = throttle up/down
+			controlInputs.throttleChange = -leftY * 0.0001; // Left stick Y: up/down = throttle up/down
 			controlInputs.roll = rightX; // Right stick X: left/right = roll left/right
-			controlInputs.pitch = rightY; // Right stick Y: up = pitch down, down = pitch up
+			controlInputs.pitch = -rightY; // Right stick Y: down = pitch down, up = pitch up
 
 			// Boost with right trigger
-			if (gamepad.buttons && gamepad.buttons[GAMEPAD_MAPPING.RIGHT_TRIGGER]) {
+			if (gamepad.buttons?.[GAMEPAD_MAPPING.RIGHT_TRIGGER]) {
 				controlInputs.boost =
 					gamepad.buttons[GAMEPAD_MAPPING.RIGHT_TRIGGER].pressed;
 			}
@@ -156,16 +156,14 @@ export function Player() {
 				const buttonB = gamepad.buttons[GAMEPAD_MAPPING.B_BUTTON];
 
 				if (
-					buttonA &&
-					buttonA.pressed &&
+					buttonA?.pressed &&
 					!prevButtonStates.current[GAMEPAD_MAPPING.A_BUTTON]
 				) {
 					toggleView();
 				}
 
 				if (
-					buttonB &&
-					buttonB.pressed &&
+					buttonB?.pressed &&
 					!prevButtonStates.current[GAMEPAD_MAPPING.B_BUTTON]
 				) {
 					toggleFlightMode();
@@ -173,7 +171,7 @@ export function Player() {
 
 				// Update button states for next frame
 				prevButtonStates.current = Array.isArray(gamepad.buttons)
-					? gamepad.buttons.map((b) => (b && b.pressed) || false)
+					? gamepad.buttons.map((b) => b?.pressed || false)
 					: [];
 			}
 		}
@@ -253,7 +251,7 @@ export function Player() {
 		torque.z = -controlInputs.roll * TORQUE_MULTIPLIER.roll;
 
 		// Yaw control (rotation around vertical axis)
-		torque.y = controlInputs.yaw * TORQUE_MULTIPLIER.yaw;
+		torque.y = -controlInputs.yaw * TORQUE_MULTIPLIER.yaw;
 
 		// Apply the calculated torque
 		rigidBody.current.applyTorqueImpulse(vec3(torque));
@@ -357,10 +355,10 @@ export function Player() {
 			mass={DRONE_MASS}
 			type="dynamic"
 			enabledRotations={[true, true, true]}
-			linearDamping={0.05}
-			angularDamping={
-				flightMode === "angle" ? ANGULAR_DAMPING.angle : ANGULAR_DAMPING.acro
-			}
+			// linearDamping={0.05}
+			// angularDamping={
+			// 	flightMode === "angle" ? ANGULAR_DAMPING.angle : ANGULAR_DAMPING.acro
+			// }
 			position={[0, 5, 0]}
 			colliders="cuboid"
 		>
