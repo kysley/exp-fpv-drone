@@ -1,12 +1,32 @@
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect, useState, Fragment } from "react";
 import { RigidBody, RigidBodyApi, vec3 } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
 import { useGameStore } from "../store/gameStore";
 import { Quaternion, Vector3, Euler, MathUtils } from "three";
 import { DroneModel } from "./DroneModel";
 
-const DRONE_MASS = 2;
-const MAX_THRUST = 1;
+// Physical constants
+const DRONE_MASS = 0.5;
+const MAX_THRUST_PER_MOTOR = 0.125; // Each motor can provide 1/4 of total thrust
+const MOTOR_POSITIONS = [
+	{ x: 0.33, y: 0.15, z: 0.33 }, // Front Right
+	{ x: -0.33, y: 0.15, z: 0.33 }, // Front Left
+	{ x: -0.33, y: 0.15, z: -0.33 }, // Rear Left
+	{ x: 0.33, y: 0.15, z: -0.33 }, // Rear Right
+];
+
+// Define motor rotation directions: 1 = clockwise, -1 = counterclockwise
+const MOTOR_ROTATION_DIR = [1, -1, 1, -1]; // FR, FL, RL, RR
+
+// Motor dynamic response - reduced for more direct control
+const MOTOR_RESPONSE_RATE = 0.25;
+
+// Control sensitivity adjustments
+const CONTROL_SCALING = {
+	pitch: 0.01, // Scale down pitch effect
+	roll: 0.01, // Scale down roll effect
+	yaw: 0.01, // Scale down yaw effect
+};
 
 const TORQUE_MULTIPLIER = {
 	pitch: 0.003, // Pitch torque multiplier
@@ -16,16 +36,20 @@ const TORQUE_MULTIPLIER = {
 
 const DRAG_COEFFICIENT = 0.002; // Air resistance coefficient
 const ANGULAR_DAMPING = {
-	acro: 0.5, // Lower damping in acro mode
-	angle: 0.5, // Higher damping in angle mode
+	acro: 0.5,
+	angle: 0.8, // Increased for more stability in angle mode
 };
 
-// PID Controller constants for angle mode
+// PID Controller constants - adjusted for better stabilization
 const PID = {
-	P: 0.1, // Proportional gain
-	I: 0.001, // Integral gain
-	D: 0.01, // Derivative gain
+	P: 0.15, // Increased for stronger corrective response
+	I: 0.002, // Slightly increased to better counter persistent errors
+	D: 0.015, // Increased for better dampening
 };
+
+// Ground effect parameters
+const GROUND_EFFECT_THRESHOLD = 1.0; // Distance where ground effect starts
+const GROUND_EFFECT_STRENGTH = 0.2; // Multiplier for ground effect
 
 // Gamepad constants
 const GAMEPAD_DEADZONE = 0.1;
@@ -63,6 +87,10 @@ export function Player() {
 	const rollIntegral = useRef(0);
 	const lastPitchError = useRef(0);
 	const lastRollError = useRef(0);
+
+	// Motor state references
+	const motorSpeeds = useRef([0, 0, 0, 0]); // Current speed of each motor
+	const targetMotorSpeeds = useRef([0, 0, 0, 0]); // Target speed of each motor
 
 	useEffect(() => {
 		// Initialize gamepad detection
@@ -139,7 +167,7 @@ export function Player() {
 
 			// Map analog inputs to control values
 			controlInputs.yaw = leftX; // Left stick X: left/right = yaw left/right
-			controlInputs.throttleChange = -leftY * 0.0001; // Left stick Y: up/down = throttle up/down
+			controlInputs.throttleChange = -leftY * 0.001; // Left stick Y: up/down = throttle up/down
 			controlInputs.roll = rightX; // Right stick X: left/right = roll left/right
 			controlInputs.pitch = -rightY; // Right stick Y: down = pitch down, up = pitch up
 
@@ -194,6 +222,12 @@ export function Player() {
 		// Apply boost if active
 		if (controlInputs.boost) effectiveThrottle *= 1.3;
 
+		// Calculate motor speeds based on control inputs
+		calculateMotorSpeeds(effectiveThrottle, controlInputs);
+
+		// Update motor speeds with response delay
+		updateMotorDynamics(delta);
+
 		// Get current state
 		const worldPosition = rigidBody.current.translation();
 		const worldRotation = rigidBody.current.rotation();
@@ -211,16 +245,13 @@ export function Player() {
 		// Extract euler angles
 		const euler = new Euler().setFromQuaternion(currentRotation, "XYZ");
 
-		// Apply torque for rotation control
-		applyRotationControls(delta, euler, controlInputs);
+		// Apply thrust from individual motors
+		applyMotorThrusts(currentRotation, worldPosition.y);
 
 		// Apply stability control in angle mode
 		if (flightMode === "angle") {
 			applyStabilization(euler, angularVelocity, delta);
 		}
-
-		// Apply thrust in the drone's local up direction
-		applyThrust(effectiveThrottle, currentRotation);
 
 		// Apply drag force
 		applyDrag(linearVelocity);
@@ -234,27 +265,134 @@ export function Player() {
 		);
 	});
 
-	const applyRotationControls = (
-		delta: number,
-		euler: Euler,
-		controlInputs: { yaw: number; pitch: number; roll: number },
+	const calculateMotorSpeeds = (
+		throttle: number,
+		controls: { yaw: number; pitch: number; roll: number },
 	) => {
+		// Scale control inputs to have less dramatic effect
+		// Inverse controls for mode 2 (3?) flight controls. This makes the stick direction behave naturally
+		const pitch = -controls.pitch * CONTROL_SCALING.pitch;
+		const roll = -controls.roll * CONTROL_SCALING.roll;
+
+		// Keep original yaw direction but scale strength
+		// Left stick moves left = negative yaw = counter-clockwise rotation
+		// Left stick moves right = positive yaw = clockwise rotation
+		const yaw = controls.yaw * CONTROL_SCALING.yaw;
+
+		// Base thrust from throttle
+		const baseThrust = throttle;
+
+		// Initial motor mix calculation
+		let motorMix = [
+			baseThrust - pitch + roll - yaw, // FR: subtract yaw to match left stick
+			baseThrust - pitch - roll + yaw, // FL: add yaw to match left stick
+			baseThrust + pitch - roll - yaw, // RL: subtract yaw to match left stick
+			baseThrust + pitch + roll + yaw, // RR: add yaw to match left stick
+		];
+
+		// Normalize to maintain requested thrust if yaw is applied
+		if (Math.abs(yaw) > 0.0001) {
+			const currentTotalThrust = motorMix.reduce(
+				(sum, speed) => sum + speed,
+				0,
+			);
+			const targetTotalThrust = baseThrust * 4; // 4 motors at baseThrust each
+
+			// Only rescale if we're actually changing the thrust
+			if (Math.abs(currentTotalThrust - targetTotalThrust) > 0.001) {
+				const scaleFactor = targetTotalThrust / currentTotalThrust;
+				motorMix = motorMix.map((speed) => speed * scaleFactor);
+			}
+		}
+
+		// Assign to target speeds
+		targetMotorSpeeds.current = motorMix;
+
+		// Clamp motor speeds between 0 and 1
+		targetMotorSpeeds.current = targetMotorSpeeds.current.map((s) =>
+			MathUtils.clamp(s, 0, 1),
+		);
+	};
+
+	const updateMotorDynamics = (delta: number) => {
+		// Update each motor's current speed based on target and response rate
+		for (let i = 0; i < 4; i++) {
+			const diff = targetMotorSpeeds.current[i] - motorSpeeds.current[i];
+			motorSpeeds.current[i] += diff * MOTOR_RESPONSE_RATE * (60 * delta); // Scale by delta time
+		}
+	};
+
+	const applyMotorThrusts = (rotation: Quaternion, height: number) => {
 		if (!rigidBody.current) return;
 
-		const torque = { x: 0, y: 0, z: 0 };
+		// Direction vector pointing up in drone's local space
+		const localUp = new Vector3(0, 1, 0);
 
-		// Apply analog controls for smoother movement
-		// Pitch control (forward/backward tilt)
-		torque.x = -controlInputs.pitch * TORQUE_MULTIPLIER.pitch;
+		// Transform to get the up vector in world space
+		localUp.applyQuaternion(rotation);
 
-		// Roll control (left/right tilt)
-		torque.z = -controlInputs.roll * TORQUE_MULTIPLIER.roll;
+		// Apply ground effect multiplier if near ground
+		let groundEffectMultiplier = 1.0;
+		if (height < GROUND_EFFECT_THRESHOLD) {
+			groundEffectMultiplier =
+				1.0 + GROUND_EFFECT_STRENGTH * (1.0 - height / GROUND_EFFECT_THRESHOLD);
+		}
 
-		// Yaw control (rotation around vertical axis)
-		torque.y = -controlInputs.yaw * TORQUE_MULTIPLIER.yaw;
+		// Calculate total yaw torque
+		let yawTorque = 0;
 
-		// Apply the calculated torque
-		rigidBody.current.applyTorqueImpulse(vec3(torque));
+		// Apply thrust from each motor individually
+		for (let i = 0; i < 4; i++) {
+			// Get the motor's local position
+			const motorPos = MOTOR_POSITIONS[i];
+
+			// Calculate motor thrust with scaling
+			const motorThrust =
+				motorSpeeds.current[i] * MAX_THRUST_PER_MOTOR * groundEffectMultiplier;
+
+			// Create local position vector for this motor with corrected Y position
+			// Y should be 0 to ensure motors are on the same plane
+			const localPos = new Vector3(motorPos.x, motorPos.y, motorPos.z);
+
+			// Get world position by applying current rotation
+			const worldPos = localPos.clone().applyQuaternion(rotation);
+
+			// Calculate force point - convert from local to world coordinates
+			// We need to add the world position to get the absolute point
+			const worldPosition = rigidBody.current.translation();
+			const forcePoint = {
+				x: worldPosition.x + worldPos.x,
+				y: worldPosition.y + worldPos.y,
+				z: worldPosition.z + worldPos.z,
+			};
+
+			// Apply thrust force in world up direction
+			const thrustForce = {
+				x: localUp.x * motorThrust,
+				y: localUp.y * motorThrust,
+				z: localUp.z * motorThrust,
+			};
+
+			// Apply force at the motor position
+			rigidBody.current.applyImpulseAtPoint(
+				vec3(thrustForce),
+				vec3(forcePoint),
+				true,
+			);
+
+			// Accumulate yaw torque from this motor
+			// Motor rotation direction determines if it contributes positive or negative yaw
+			yawTorque +=
+				motorSpeeds.current[i] * MOTOR_ROTATION_DIR[i] * TORQUE_MULTIPLIER.yaw;
+		}
+
+		// Apply the yaw torque to the drone around its local Y axis
+		if (Math.abs(yawTorque) > 0.0001) {
+			const localYawTorque = new Vector3(0, yawTorque, 0);
+			// Transform to world coordinates
+			localYawTorque.applyQuaternion(rotation);
+			rigidBody.current.applyTorqueImpulse(vec3(localYawTorque));
+		}
 	};
 
 	const applyStabilization = (
@@ -295,28 +433,6 @@ export function Player() {
 		rigidBody.current.applyTorqueImpulse(vec3(stabilizeTorque));
 	};
 
-	const applyThrust = (effectiveThrottle: number, rotation: Quaternion) => {
-		if (!rigidBody.current) return;
-
-		// Direction vector pointing up in drone's local space
-		const localUp = new Vector3(0, 1, 0);
-
-		// Transform to get the up vector in world space
-		localUp.applyQuaternion(rotation);
-
-		// Calculate thrust magnitude
-		const thrustMagnitude = effectiveThrottle * MAX_THRUST;
-
-		// Apply thrust force
-		const thrustForce = {
-			x: localUp.x * thrustMagnitude,
-			y: localUp.y * thrustMagnitude,
-			z: localUp.z * thrustMagnitude,
-		};
-
-		rigidBody.current.applyImpulse(vec3(thrustForce), true);
-	};
-
 	const applyDrag = (velocity: any) => {
 		if (!rigidBody.current) return;
 
@@ -350,19 +466,36 @@ export function Player() {
 	};
 
 	return (
-		<RigidBody
-			ref={rigidBody}
-			mass={DRONE_MASS}
-			type="dynamic"
-			enabledRotations={[true, true, true]}
-			// linearDamping={0.05}
-			// angularDamping={
-			// 	flightMode === "angle" ? ANGULAR_DAMPING.angle : ANGULAR_DAMPING.acro
-			// }
-			position={[0, 5, 0]}
-			colliders="cuboid"
-		>
-			<DroneModel throttleInput={throttleLevel} />
-		</RigidBody>
+		<Fragment>
+			<RigidBody
+				ref={rigidBody}
+				mass={DRONE_MASS}
+				type="dynamic"
+				enabledRotations={[true, true, true]}
+				position={[0, 5, 0]}
+				colliders="cuboid"
+			>
+				<DroneModel
+					throttleInput={throttleLevel}
+					motorSpeeds={motorSpeeds.current}
+				/>
+				{/* <mesh position={new Vector3(...Object.values(MOTOR_POSITIONS[0]))}>
+					<boxGeometry args={[0.2, 0.2, 0.2]} />
+					<meshStandardMaterial color="red" />
+				</mesh>
+				<mesh position={new Vector3(...Object.values(MOTOR_POSITIONS[1]))}>
+					<boxGeometry args={[0.2, 0.2, 0.2]} />
+					<meshStandardMaterial color="red" />
+				</mesh>
+				<mesh position={new Vector3(...Object.values(MOTOR_POSITIONS[2]))}>
+					<boxGeometry args={[0.2, 0.2, 0.2]} />
+					<meshStandardMaterial color="red" />
+				</mesh>
+				<mesh position={new Vector3(...Object.values(MOTOR_POSITIONS[3]))}>
+					<boxGeometry args={[0.2, 0.2, 0.2]} />
+					<meshStandardMaterial color="red" />
+				</mesh> */}
+			</RigidBody>
+		</Fragment>
 	);
 }

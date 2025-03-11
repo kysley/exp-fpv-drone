@@ -12,9 +12,10 @@ function App() {
 		<div className="w-full h-screen">
 			<Canvas
 				shadows
+				// camera={{ position: [0, 5, 10], fov: 75 }}
 				gl={{
 					antialias: true,
-					toneMapping: 2, // ACESFilmicToneMapping
+					toneMapping: 3, // ACESFilmicToneMapping
 					outputColorSpace: "srgb",
 				}}
 			>

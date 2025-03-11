@@ -1,12 +1,16 @@
 import { useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useLoader } from "@react-three/fiber";
 import { useGameStore } from "../store/gameStore";
+import { RigidBody } from "@react-three/rapier";
+import { STLLoader } from "three/examples/jsm/loaders/STLLoader";
+import { useGLTF } from "@react-three/drei";
 
 interface DroneModelProps {
 	throttleInput: number;
 }
 
 export function DroneModel({ throttleInput }: DroneModelProps) {
+	const geometry = useLoader(STLLoader, "Quadcopter.stl");
 	// References for propeller animation
 	const propFL = useRef<THREE.Mesh>(null);
 	const propFR = useRef<THREE.Mesh>(null);
@@ -26,6 +30,19 @@ export function DroneModel({ throttleInput }: DroneModelProps) {
 			propBL.current.rotation.y -= rotationSpeed * delta;
 		}
 	});
+
+	return (
+		<group>
+			<mesh
+				castShadow
+				geometry={geometry}
+				scale={0.005}
+				// rotation={[0, 1.5, 0]}
+			>
+				<meshStandardMaterial color="#444444" />
+			</mesh>
+		</group>
+	);
 
 	return (
 		<group>

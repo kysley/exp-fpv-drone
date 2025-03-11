@@ -2,11 +2,10 @@ import { useRef } from "react";
 import { useThree, useFrame } from "@react-three/fiber";
 import { Vector3, Quaternion, Euler } from "three";
 import { useGameStore } from "../store/gameStore";
-import { usePointerLock } from "../hooks/usePointerLock";
 
 const SMOOTHING_FACTOR = 0.05; // Reduced for smoother camera movement
-const FOLLOW_DISTANCE = 15;
-const FOLLOW_HEIGHT = 5;
+const FOLLOW_DISTANCE = 5;
+const FOLLOW_HEIGHT = 1.5;
 const FPV_HEIGHT = 0.8;
 
 export function CameraRig() {
