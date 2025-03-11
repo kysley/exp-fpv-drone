@@ -1,35 +1,50 @@
-import { create } from 'zustand';
+import { create } from "zustand";
+
+interface Vector3 {
+	x: number;
+	y: number;
+	z: number;
+}
+
+type FlightMode = "angle" | "acro";
 
 interface GameState {
-  isFlying: boolean;
-  velocity: { x: number; y: number; z: number };
-  position: { x: number; y: number; z: number };
-  rotation: { x: number; y: number; z: number };
-  mouseMovement: { x: number; y: number };
-  thrustPower: number;
-  thirdPerson: boolean;
-  setIsFlying: (flying: boolean) => void;
-  setVelocity: (velocity: { x: number; y: number; z: number }) => void;
-  setPosition: (position: { x: number; y: number; z: number }) => void;
-  setRotation: (rotation: { x: number; y: number; z: number }) => void;
-  setMouseMovement: (movement: { x: number; y: number }) => void;
-  setThrustPower: (power: number) => void;
-  toggleView: () => void;
+	position: Vector3;
+	velocity: Vector3;
+	rotation: Vector3;
+	mouseMovement: Vector3;
+	throttleLevel: number;
+	thirdPerson: boolean;
+	flightMode: FlightMode;
+
+	// Actions
+	setPosition: (position: Vector3) => void;
+	setVelocity: (velocity: Vector3) => void;
+	setRotation: (rotation: Vector3) => void;
+	setMouseMovement: (movement: Vector3) => void;
+	setThrottleLevel: (level: number) => void;
+	toggleView: () => void;
+	toggleFlightMode: () => void;
 }
 
 export const useGameStore = create<GameState>((set) => ({
-  isFlying: false,
-  velocity: { x: 0, y: 0, z: 0 },
-  position: { x: 0, y: 5, z: 0 },
-  rotation: { x: 0, y: 0, z: 0 },
-  mouseMovement: { x: 0, y: 0 },
-  thrustPower: 1.0,
-  thirdPerson: false,
-  setIsFlying: (flying) => set({ isFlying: flying }),
-  setVelocity: (velocity) => set({ velocity }),
-  setPosition: (position) => set({ position }),
-  setRotation: (rotation) => set({ rotation }),
-  setMouseMovement: (movement) => set({ mouseMovement: movement }),
-  setThrustPower: (power) => set({ thrustPower: Math.max(0.2, Math.min(2.0, power)) }),
-  toggleView: () => set((state) => ({ thirdPerson: !state.thirdPerson })),
+	position: { x: 0, y: 5, z: 0 },
+	velocity: { x: 0, y: 0, z: 0 },
+	rotation: { x: 0, y: 0, z: 0 },
+	mouseMovement: { x: 0, y: 0, z: 0 },
+	throttleLevel: 0.0,
+	thirdPerson: true,
+	flightMode: "angle",
+
+	setPosition: (position) => set({ position }),
+	setVelocity: (velocity) => set({ velocity }),
+	setRotation: (rotation) => set({ rotation }),
+	setMouseMovement: (mouseMovement) => set({ mouseMovement }),
+	setThrottleLevel: (level) =>
+		set({ throttleLevel: Math.max(0, Math.min(1, level)) }),
+	toggleView: () => set((state) => ({ thirdPerson: !state.thirdPerson })),
+	toggleFlightMode: () =>
+		set((state) => ({
+			flightMode: state.flightMode === "angle" ? "acro" : "angle",
+		})),
 }));
