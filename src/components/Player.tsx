@@ -25,7 +25,7 @@ const MOTOR_RESPONSE_RATE = 0.25;
 const CONTROL_SCALING = {
 	pitch: 0.01, // Scale down pitch effect
 	roll: 0.01, // Scale down roll effect
-	yaw: 0.01, // Scale down yaw effect
+	yaw: 0.1, // Scale down yaw effect
 };
 
 const TORQUE_MULTIPLIER = {
@@ -168,8 +168,8 @@ export function Player() {
 			// Map analog inputs to control values
 			controlInputs.yaw = leftX; // Left stick X: left/right = yaw left/right
 			controlInputs.throttleChange = -leftY * 0.001; // Left stick Y: up/down = throttle up/down
-			controlInputs.roll = rightX; // Right stick X: left/right = roll left/right
-			controlInputs.pitch = -rightY; // Right stick Y: down = pitch down, up = pitch up
+			controlInputs.roll = -rightX; // Right stick X: left/right = roll left/right
+			controlInputs.pitch = rightY; // Right stick Y: down = pitch down, up = pitch up
 
 			// Boost with right trigger
 			if (gamepad.buttons?.[GAMEPAD_MAPPING.RIGHT_TRIGGER]) {
@@ -290,19 +290,14 @@ export function Player() {
 			baseThrust + pitch + roll + yaw, // RR: add yaw to match left stick
 		];
 
-		// Normalize to maintain requested thrust if yaw is applied
-		if (Math.abs(yaw) > 0.0001) {
-			const currentTotalThrust = motorMix.reduce(
-				(sum, speed) => sum + speed,
-				0,
-			);
-			const targetTotalThrust = baseThrust * 4; // 4 motors at baseThrust each
+		// Always normalize to maintain requested thrust regardless of inputs
+		const currentTotalThrust = motorMix.reduce((sum, speed) => sum + speed, 0);
+		const targetTotalThrust = baseThrust * 4; // 4 motors at baseThrust each
 
-			// Only rescale if we're actually changing the thrust
-			if (Math.abs(currentTotalThrust - targetTotalThrust) > 0.001) {
-				const scaleFactor = targetTotalThrust / currentTotalThrust;
-				motorMix = motorMix.map((speed) => speed * scaleFactor);
-			}
+		// Normalize to maintain consistent thrust
+		if (Math.abs(currentTotalThrust - targetTotalThrust) > 0.0001) {
+			const scaleFactor = targetTotalThrust / currentTotalThrust;
+			motorMix = motorMix.map((speed) => speed * scaleFactor);
 		}
 
 		// Assign to target speeds
