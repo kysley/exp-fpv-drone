@@ -1,32 +1,11 @@
-import { useRef } from "react";
-import { useFrame, useLoader } from "@react-three/fiber";
+import { useLoader } from "@react-three/fiber";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader";
 
-interface DroneModelProps {
-	throttleInput: number;
-}
+interface DroneModelProps {}
 
-export function DroneModel({ throttleInput }: DroneModelProps) {
+export function DroneModel({}: DroneModelProps) {
 	const geometry = useLoader(STLLoader, "Quadcopter.stl");
 	// References for propeller animation
-	const propFL = useRef<THREE.Mesh>(null);
-	const propFR = useRef<THREE.Mesh>(null);
-	const propBL = useRef<THREE.Mesh>(null);
-	const propBR = useRef<THREE.Mesh>(null);
-
-	// Animate propellers based on throttle input
-	useFrame((_, delta) => {
-		if (propFL.current && propFR.current && propBL.current && propBR.current) {
-			const rotationSpeed = 20 * throttleInput;
-
-			// Counter-rotating propellers (front-left and back-right rotate one direction,
-			// front-right and back-left rotate the opposite direction)
-			propFL.current.rotation.y += rotationSpeed * delta;
-			propBR.current.rotation.y += rotationSpeed * delta;
-			propFR.current.rotation.y -= rotationSpeed * delta;
-			propBL.current.rotation.y -= rotationSpeed * delta;
-		}
-	});
 
 	return (
 		<group>

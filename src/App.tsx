@@ -28,14 +28,14 @@ function App() {
 			<div className="fixed top-0 left-0 p-4 text-white text-sm bg-black bg-opacity-50">
 				<h2 className="font-bold mb-2">Controls:</h2>
 				<ul>
-					<li>LS Up - Increase dhrottle</li>
+					<li>LS Up - Increase throttle</li>
 					<li>LS Down - Decrease throttle</li>
 					<li>LS Left - Yaw left</li>
 					<li>LS Right - Yaw right</li>
 					<li>RS Up - Pitch up</li>
 					<li>RS Down - Pitch down</li>
 					<li>RS Left - Roll left</li>
-					<li>RS Right - Pitch right</li>
+					<li>RS Right - Roll right</li>
 					<li>B - Swap acro/angle</li>
 				</ul>
 				<div className="mt-4">

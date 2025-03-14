@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState, Fragment } from "react";
 import { RigidBody, RigidBodyApi, vec3 } from "@react-three/rapier";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useGameStore } from "../store/gameStore";
 import { Quaternion, Vector3, Euler, MathUtils } from "three";
 import { DroneModel } from "./DroneModel";
@@ -63,8 +63,9 @@ const GAMEPAD_MAPPING = {
 	B_BUTTON: 1, // Toggle flight mode
 };
 
-export function Player() {
+export function Drone() {
 	const rigidBody = useRef<RigidBodyApi>(null);
+	const { camera } = useThree();
 	const {
 		setVelocity,
 		setPosition,
@@ -91,6 +92,45 @@ export function Player() {
 	// Motor state references
 	const motorSpeeds = useRef([0, 0, 0, 0]); // Current speed of each motor
 	const targetMotorSpeeds = useRef([0, 0, 0, 0]); // Target speed of each motor
+
+	// Camera position and target calculation
+	const currentPosition = useRef(new Vector3(0, 10, -10));
+	const currentLookAt = useRef(new Vector3(0, 0, 0));
+
+	const calculateIdealOffset = (position: Vector3, rotation: Quaternion) => {
+		// Position the camera behind and above the drone
+		const idealOffset = new Vector3(0, 2, -3);
+		idealOffset.applyQuaternion(rotation);
+		idealOffset.add(position);
+		return idealOffset;
+	};
+
+	const calculateIdealLookat = (position: Vector3, rotation: Quaternion) => {
+		// Look slightly ahead of the drone
+		const idealLookat = new Vector3(0, 0, 10);
+		idealLookat.applyQuaternion(rotation);
+		idealLookat.add(position);
+		return idealLookat;
+	};
+
+	const updateCameraTarget = (
+		position: Vector3,
+		rotation: Quaternion,
+		delta: number,
+	) => {
+		const idealOffset = calculateIdealOffset(position, rotation);
+		const idealLookat = calculateIdealLookat(position, rotation);
+
+		// Smooth camera movement - adjust the dampening factor as needed
+		const t = 1.0 - Math.pow(0.001, delta);
+
+		currentPosition.current.lerp(idealOffset, t);
+		currentLookAt.current.lerp(idealLookat, t);
+
+		// Update camera position and look direction
+		camera.position.copy(currentPosition.current);
+		camera.lookAt(currentLookAt.current);
+	};
 
 	useEffect(() => {
 		// Initialize gamepad detection
@@ -241,6 +281,16 @@ export function Player() {
 			worldRotation.z,
 			worldRotation.w,
 		);
+
+		// Create position vector
+		const position = new Vector3(
+			worldPosition.x,
+			worldPosition.y,
+			worldPosition.z,
+		);
+
+		// Update camera position and target
+		updateCameraTarget(position, currentRotation, delta);
 
 		// Extract euler angles
 		const euler = new Euler().setFromQuaternion(currentRotation, "XYZ");
@@ -470,10 +520,7 @@ export function Player() {
 				position={[0, 5, 0]}
 				colliders="cuboid"
 			>
-				<DroneModel
-					throttleInput={throttleLevel}
-					motorSpeeds={motorSpeeds.current}
-				/>
+				<DroneModel />
 				{/* <mesh position={new Vector3(...Object.values(MOTOR_POSITIONS[0]))}>
 					<boxGeometry args={[0.2, 0.2, 0.2]} />
 					<meshStandardMaterial color="red" />

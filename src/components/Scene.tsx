@@ -7,7 +7,7 @@ import {
 import { useThree } from "@react-three/fiber";
 import { useEffect } from "react";
 import { RigidBody } from "@react-three/rapier";
-import { Player } from "./Player";
+import { Drone } from "./Drone";
 
 export function Scene() {
 	const { camera } = useThree();
@@ -42,7 +42,7 @@ export function Scene() {
 			<OrbitControls />
 			<SoftShadows size={25} focus={0.5} samples={16} />
 			{/* Player */}
-			<Player />
+			<Drone />
 			{/* Grid to help with depth perception */}
 			<Grid
 				args={[1000, 1000]}
