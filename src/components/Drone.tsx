@@ -69,7 +69,6 @@ export function Drone() {
 	const {
 		setVelocity,
 		setPosition,
-		rotation,
 		setRotation,
 		throttleLevel,
 		setThrottleLevel,
@@ -99,7 +98,7 @@ export function Drone() {
 
 	const calculateIdealOffset = (position: Vector3, rotation: Quaternion) => {
 		// Position the camera behind and above the drone
-		const idealOffset = new Vector3(0, 2, -3);
+		const idealOffset = new Vector3(0, 1.5, -4);
 		idealOffset.applyQuaternion(rotation);
 		idealOffset.add(position);
 		return idealOffset;
@@ -108,7 +107,12 @@ export function Drone() {
 	const calculateIdealLookat = (position: Vector3, rotation: Quaternion) => {
 		// Look slightly ahead of the drone
 		const idealLookat = new Vector3(0, 0, 10);
-		idealLookat.applyQuaternion(rotation);
+		idealLookat.applyQuaternion({
+			x: rotation.x,
+			y: rotation.y,
+			z: 0, // don't apply roll rotation to the camera
+			w: rotation.w,
+		});
 		idealLookat.add(position);
 		return idealLookat;
 	};
@@ -122,7 +126,7 @@ export function Drone() {
 		const idealLookat = calculateIdealLookat(position, rotation);
 
 		// Smooth camera movement - adjust the dampening factor as needed
-		const t = 1.0 - Math.pow(0.001, delta);
+		const t = 1.0 - Math.pow(0.0001, delta);
 
 		currentPosition.current.lerp(idealOffset, t);
 		currentLookAt.current.lerp(idealLookat, t);
