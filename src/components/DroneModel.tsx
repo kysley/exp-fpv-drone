@@ -1,9 +1,6 @@
 import { useRef } from "react";
 import { useFrame, useLoader } from "@react-three/fiber";
-import { useGameStore } from "../store/gameStore";
-import { RigidBody } from "@react-three/rapier";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader";
-import { useGLTF } from "@react-three/drei";
 
 interface DroneModelProps {
 	throttleInput: number;

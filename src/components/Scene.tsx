@@ -11,12 +11,11 @@ import { Player } from "./Player";
 
 export function Scene() {
 	const { camera } = useThree();
-
-	useEffect(() => {
+	/* 	useEffect(() => {
 		// Set initial camera position
 		camera.position.set(0, 5, 10);
 		camera.lookAt(0, 0, 0);
-	}, [camera]);
+	}, [camera]) */
 
 	return (
 		<>
@@ -40,7 +39,7 @@ export function Scene() {
 			<hemisphereLight intensity={0.4} color="#ffffff" groundColor="#444444" />
 			{/* Environment and helpers */}
 			<Environment preset="sunset" />
-			<OrbitControls makeDefault />
+			<OrbitControls />
 			<SoftShadows size={25} focus={0.5} samples={16} />
 			{/* Player */}
 			<Player />

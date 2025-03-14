@@ -1,7 +1,6 @@
 import { Canvas } from "@react-three/fiber";
 import { Physics } from "@react-three/rapier";
 import { Scene } from "./components/Scene";
-import { CameraRig } from "./components/CameraRig";
 import { Suspense } from "react";
 import { useGameStore } from "./store/gameStore";
 
@@ -12,7 +11,6 @@ function App() {
 		<div className="w-full h-screen">
 			<Canvas
 				shadows
-				// camera={{ position: [0, 5, 10], fov: 75 }}
 				gl={{
 					antialias: true,
 					toneMapping: 3, // ACESFilmicToneMapping
@@ -22,7 +20,6 @@ function App() {
 				<Suspense fallback={null}>
 					<Physics debug={false}>
 						<Scene />
-						<CameraRig />
 					</Physics>
 				</Suspense>
 			</Canvas>
